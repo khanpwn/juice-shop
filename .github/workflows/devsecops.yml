@@ -1,0 +1,73 @@
+# DevSecOps pipeline for Juice Shop
+# Part 1, control 3: SCA (Software Composition Analysis)
+#   = check the open-source libraries we use for known security holes
+#
+# HOW TO FILL IN: replace every ___ (blanks 1 to 8). Each blank has a hint above it.
+# Tool: Trivy. It reads package-lock.json (the exact list of every library
+# and version) and looks each one up in a public database of known holes.
+# We'll reuse Trivy later for container scanning, so there's one tool to learn.
+
+name: DevSecOps Pipeline
+
+# BLANK 1: when should this run? We want it on every push AND on every pull request.
+# Hint: the two GitHub event names are the plain English words for those actions.
+on:
+  push:
+  pull_request:
+
+# Least privilege (same idea as the risk brief!): this pipeline may only READ the code.
+permissions:
+  contents: read
+
+jobs:
+  sca:
+    name: SCA - dependency scan + SBOM
+    # BLANK 2: which throwaway machine? (Same value as the snippet you pasted earlier.)
+    runs-on: ubuntu-latest
+
+    steps:
+      # BLANK 3: the runner starts empty. Which action copies the code onto it?
+      # Hint: use version v4.
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      # ---- Step A: SBOM (Software Bill of Materials) ----
+      # An SBOM is the "ingredients label": every library and version we ship.
+      # It runs BEFORE the gate, so we still get the label even when the gate fails.
+      - name: Generate SBOM
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          # BLANK 4: we're scanning files in a folder, not a Docker image.
+          # Hint: Trivy calls this a "filesystem" scan, shortened to 2 letters.
+          scan-type: fs
+          scan-ref: .
+          # BLANK 5: the SBOM format. Pick the OWASP standard one.
+          # Hint: it starts with "cyclone".
+          format: cyclonedx
+          output: sbom.cdx.json
+
+      - name: Save the SBOM so we can download it
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: sbom.cdx.json
+
+      # ---- Step B: the gate ----
+      - name: Block on Critical/High vulnerabilities
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln          # only library holes; secrets get their own tool (Gitleaks)
+          format: table           # readable output in the logs
+          # BLANK 6: which severities should block? (From the challenge PDF.)
+          # Hint: comma-separated, ALL CAPS, no spaces.
+          severity: CRITICAL,HIGH
+          # BLANK 7: a pipeline step "fails" when its exit code is NOT 0.
+          # Which number makes Trivy fail the step when it finds something?
+          exit-code: '1'
+          # BLANK 8: a DECISION, not a fact. true or false?
+          # "Should we block on a hole that has NO fixed version yet?"
+          # If true: those are hidden, and you only block on what the developer CAN fix.
+          # Be ready to defend your choice to the panel.
+          ignore-unfixed: true
