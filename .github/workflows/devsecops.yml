@@ -71,3 +71,57 @@ jobs:
           # If true: those are hidden, and you only block on what the developer CAN fix.
           # Be ready to defend your choice to the panel.
           ignore-unfixed: true
+
+  # =====================================================================
+  # Part 1, control 1: SAST (Static Application Security Testing)
+  #   = read OUR source code (no running app) and flag risky patterns
+  # Tool: Semgrep. Two rule sources:
+  #   - p/javascript, p/typescript: free community rule packs
+  #   - .semgrep/rules: OUR 2 custom rules, written for Juice Shop
+  # =====================================================================
+  sast:
+    name: SAST - code scan (Semgrep)
+    runs-on: ubuntu-latest
+    # Run every step inside Semgrep's official image, so Semgrep is
+    # already installed. Pinned version = same results every run.
+    container:
+      image: semgrep/semgrep:1.188.0
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      # ---- Step A: prove our custom rules work ----
+      # Runs each rule against its test file (.semgrep/rules/*.ts) and checks
+      # every "ruleid:" line IS flagged and every "ok:" line is NOT.
+      - name: Test our custom rules
+        run: semgrep scan --test .semgrep/rules --metrics=off
+
+      # ---- Step B: full report (every severity, never blocks) ----
+      # BLANK S1: add OUR rules folder as the third --config.
+      # Hint: the folder that holds weak-password-hash.yaml.
+      - name: Full report
+        run: >-
+          semgrep scan
+          --config p/javascript --config p/typescript --config .semgrep/rules
+          --metrics=off --json --output semgrep-report.json
+
+      - name: Save the report so we can download it
+        if: always()          # save it even if an earlier step failed
+        uses: actions/upload-artifact@v4
+        with:
+          name: semgrep-report
+          path: semgrep-report.json
+
+      # ---- Step C: the gate ----
+      # Semgrep has no "Critical/High". Its levels are ERROR > WARNING > INFO.
+      # So we MAP: Critical/High = ERROR. (Say this mapping out loud in the demo.)
+      # BLANK S2: only report rules at our blocking level (see the mapping above).
+      # BLANK S3: which flag makes Semgrep EXIT NON-ZERO when it finds something?
+      #   Same idea as Trivy's exit-code: '1'. Hint: one word, the opposite of "warn".
+      - name: Block on Critical/High (Semgrep ERROR)
+        run: >-
+          semgrep scan
+          --config p/javascript --config p/typescript --config .semgrep/rules
+          --severity ERROR --error
+          --metrics=off

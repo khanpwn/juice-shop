@@ -1,0 +1,12 @@
+rules:
+  - id: no-eval
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      eval() runs a string as code. If any part of that string comes from a
+      user, they can run their own code on our server.
+    # BLANK R3: match eval() called with ANY arguments.
+    # Hint: Semgrep's wildcard for "anything here" is three dots.
+    pattern: eval(...)
+    metadata:
+      juice-shop-example: routes/userProfile.ts:65 (username is eval'd)

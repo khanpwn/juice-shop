@@ -1,0 +1,22 @@
+# Files Semgrep should NOT scan. Same syntax as .gitignore.
+# IMPORTANT: once this file exists, it REPLACES Semgrep's built-in skip list.
+# So anything Semgrep skipped by default, we now have to list ourselves.
+
+# Reuse everything git already ignores (build output, node_modules, ...)
+:include .gitignore
+
+# BLANK I1: the folder holding our custom rules AND their test files.
+# Those test files contain vulnerable code ON PURPOSE. Scanning them would block every run.
+.semgrep/
+
+# Juice Shop's coding-challenge snippets. The app only READS them as text
+# (see routes/vulnCodeSnippet.ts), it never RUNS them. Not runtime code = noise.
+data/static/codefixes/
+
+# Build/release helper scripts, not shipped inside the app.
+scripts/
+
+# BLANK I2: Semgrep skipped this folder by default. Our file replaced that default,
+# so it now gets scanned (135 extra files). It's test code that never ships to customers.
+# Hint: a top-level folder of this repo, 4 letters.
+test/

@@ -19,6 +19,7 @@ export function captchas () {
     const secondOperator = operators[Math.floor((Math.random() * 3))]
 
     const expression = firstTerm.toString() + firstOperator + secondTerm.toString() + secondOperator + thirdTerm.toString()
+    // nosemgrep: no-eval -- reviewed: input is random server-side numbers, not user input
     const answer = eval(expression).toString() // eslint-disable-line no-eval
 
     const captcha = {
