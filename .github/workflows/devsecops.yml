@@ -125,3 +125,77 @@ jobs:
           --config p/javascript --config p/typescript --config .semgrep/rules
           --severity ERROR --error
           --metrics=off
+
+  # =====================================================================
+  # Part 1, control 2: Secrets scanning
+  #   = find passwords, keys and tokens written into the code
+  # Tool: Gitleaks.
+  # Juice Shop ships 75 FAKE secrets on purpose (it's a training app). They are
+  # frozen in .gitleaks-baseline.json: "known, already reported". Only NEW
+  # secrets block. (Real company: the old ones still get rotated. A baseline
+  # stops the bleeding; it doesn't clean up history.)
+  # =====================================================================
+  secrets:
+    name: Secrets - Gitleaks
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/gitleaks/gitleaks:v8.30.1
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      # BLANK G1: Gitleaks has 2 modes. "git" reads every old commit (24,000 here, slow).
+      #   The other reads only the files as they are NOW. Hint: 3 letters, short for "directory".
+      # BLANK G2: the flag that points Gitleaks at our "already known" list.
+      #   Hint: --________-path  (the word is in the file name .gitleaks-baseline.json)
+      # BLANK G3: pipeline logs can be read by anyone with repo access.
+      #   Which flag replaces the secret with REDACTED in the output? Hint: starts with --r
+      - name: Block on NEW secrets
+        run: >-
+          gitleaks dir .
+          --baseline-path .gitleaks-baseline.json
+          --redact
+          --no-banner --verbose
+
+  # =====================================================================
+  # Part 1, control 4: Container image scanning
+  #   = build the real image, check it starts, scan everything inside it
+  #     (OS packages from the base image AND the app's libraries)
+  # =====================================================================
+  container:
+    name: Container - build, smoke test, scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      # BLANK C1: the docker command that turns a Dockerfile into an image.
+      # The image is named with the commit ID (github.sha), so every build is unique.
+      - name: Build the hardened image
+        run: docker build -t juice-shop:${{ github.sha }} .
+
+      # Proves the hardened image still WORKS (a success criterion in the brief).
+      # Start it, then ask it for the home page every 2s for up to 60s.
+      - name: Smoke test - does the app start?
+        run: |
+          docker run -d --name juice-shop -p 3000:3000 juice-shop:${{ github.sha }}
+          for i in $(seq 1 30); do
+            if curl -fs http://localhost:3000 > /dev/null; then echo "App is up"; exit 0; fi
+            sleep 2
+          done
+          echo "App did not start"; docker logs juice-shop; exit 1
+
+      - name: Block on Critical/High vulnerabilities
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          # BLANK C2: last time we scanned a folder ("fs"). What are we scanning now?
+          scan-type: image
+          # BLANK C3: WHICH image? Use exactly the name from the build step.
+          image-ref: juice-shop:${{ github.sha }}
+          scanners: vuln
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+          ignore-unfixed: true
