@@ -1,0 +1,16 @@
+# BEFORE: how Acme builds images today (the "generic, no hardening" state).
+# Kept ONLY for the before/after comparison. The pipeline builds ./Dockerfile.
+#
+# Spot the problems (compare with ./Dockerfile):
+#   1. One big stage: compilers, npm, a shell and dev tools all ship to production
+#   2. Full Debian base image: hundreds of OS packages an attacker can use
+#   3. No USER line, so the app runs as root
+#   4. Installs dev dependencies (test tools etc.) that production never needs
+
+FROM node:24
+COPY . /juice-shop
+WORKDIR /juice-shop
+RUN npm install -g typescript@^6.0.3
+RUN npm install
+EXPOSE 3000
+CMD ["npm", "start"]
